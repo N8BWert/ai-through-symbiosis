@@ -1,0 +1,18 @@
+[project]
+name = "common"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "N8BWert",email = "n8.wert.b@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+]
+
+[tool.poetry]
+packages = [{include = "common", from = "src"}]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

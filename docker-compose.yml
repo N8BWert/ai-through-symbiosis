@@ -1,0 +1,7 @@
+services:
+  # The RTMP Relay
+  relay:
+    build:
+      context: ./relay
+      dockerfile: ./docker/relay/Dockerfile.relay
+    

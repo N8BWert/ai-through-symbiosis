@@ -1,102 +1,39 @@
 # AI Through Symbiosis
 
-----------------------
+## Description
 
-Code repo for AI Through Symbiosis project, accepted for publication by Ambient AI: Multimodal Wearable Sensor Understanding workshop at ICASSP 2023.
+AI Through Symbiosis is the idea that an AI should be able to learn through the actions we (as humans) take every day so they can assist in small natural ways.  Specifically, imagine the scenario of a warehouse (the main focus of this project).  In a warehouse, workers pick items and add them to a given dropoff location.  In this scenario, the worker is completing the same task continually so an AI system should be able to learn from the worker.  Specifically, the AI should be able to learn what items are being picked so that it could (eventually) be able to offer advice and corrections to the worker if they are picking the incorrect items.
 
-Keep track of this repo as we plan to release our picklist video dataset soon!
+## "Symbiotic" System
 
-## <ins>Quickstart</ins>
+The project has been divided into a number of microservices to reduce the computational overhead of running the various AI models necessary to facilitate the system.  The system diagram is as shown:
 
-For a quickstart, you can download the intermediate outputs generated from our dataset and change the config paths to match
+![AI Through Symbiosis System Diagram](./docs/images/ai-through-symbiosis-system.png)
 
-## <ins>Playing around</ins>
+### GoPro / Camera 
 
-### Extracting features from video
+The GoPro camera captures a video stream that it projects over RTMP to the NGINX-RTMP Relay.  Ideally, the GoPro could be converted to the onboard camera of the Google Glass, however the field of view of the Glass camera is currently sub-ideal for viewing the hands of the user.
 
-Running extract_features.py script to extract features from the videos
-``` 
-# run from ai-through-symbiosis root directory 
-python3 extract_features.py -v <path to video file>
-```
+### NGINX-RTMP Relay
 
-To visualize features that are being detected (e.g. ArUco markers, hand locations), set `DISPLAY_TRUE` in 
-extract_features.py script to `True`
+GoPros can only RTMP stream to a singular consumer so the NGINX-RTMP relay serves as a relay for the RTMP stream so that multiple subscribers can view the RTMP stream at the same time.  In our case, these subscribers are the Detector, Embedder, and Symbiote.
 
-Next, preprocess the data by running the ```scripts/data_preprocessing/forward_fill.py``` and ```scripts/data_preprocessing/gaussian_convolution.py```
-scripts. Create a config file by copying ```scripts/configs/base.yaml``` and filling in the appropriate paths to folders in your local environment.
+### Detector
 
-To set the configs for the above and subsequent python script calls, use the ```-c, --config_file``` argument in the command line call.
+The detector is responsible for using the AruCo markers to detect when a use has picked up an item.  Specifically, we have separated the picking process into four states ("Pick", "Carry", "Place", and "Carry Empty").  The detector will also run a hidden markov model (HMM) and publish the current state to the Embedder and "Symbiote" to increase their knowledge of the situation.
 
-### Training HMMs
+### Embedder
 
-Build the docker image that is setup for running The Hidden Markov Model Toolkit (HTK)
-```
-cd symbiosis
-docker build -t aits:latest .
-```
+The embedder is responsible for converting the images captured during the "Carry" stage into embedding vectors in some latent space such that images of the same object will be locally similar.
 
-Enter the container mounting the symbiosis folder
-```
-docker run -ti -v $PWD:/tmp/ -w /tmp/ aits /bin/bash
-```
+### Symbiote
 
-From outside the container, choose and copy the training data and labels from an experiment
-```
-cp -R ./ambient_experiments/136-234-aruco1dim/all-data/* ./symbiosis/all-data/
-cp -R ./ambient_experiments/136-234-aruco1dim/all-labels/* ./symbiosis/all-labels/
-```
+Over time, the symbiote will obtain better representations of the mapping between order ids and items via querying the vector database and using images captured during the "Carry" stage to make informed decisions about whether the correct object has been selected by the user.  As it gets more confident, it will also alert the user to whether or not they have likely selected the correct object.
 
-Run n-fold cross validation from within the container (this example has a training/testing split of 80/20 and 20 folds)
-```
-./scripts/n_fold.sh -s .8 -d all-data/ -n 20
-```
+### Vector Database
 
-The output of this script will be a number of fold directories containing the segmentation boundaries of each picklist.
+The vector database stores embeddings from the Embedder and is queried by the "Symbiote" to make better and better predictions of what objects are picked and desired.
 
-### Extracting pick labels for pick sequences
+### Glasses Application
 
-Set the ```PICKLISTS``` variable in ```iterative_improvement_clustering.py``` to specify the range of picklists numbers to iterate over (script will skip over picklists that are not in the folder)
-
-```
-# run from ai-through-symbiosis root directory
-python3 scripts/iterative_improvement_clustering.py
-```
-
-which should give you the predicted labels for the different picklists using the iterative clustering algorithm constrained by the object count set for each picklist. It will also output the hsv bins to ```object_type_hsv_bins.pkl``` representing the different object types which serves as our object representation, along with a confusion matrix similar to the results below
-
-### Testing HSV object representation
-
-After obtaining ```object_type_hsv_bins.pkl``` from the previous step, run the object classification script on the relevant picklists by setting the ```PICKLISTS``` variable in ```object_classification.py```
-
-```
-# run from ai-through-symbiosis root directory
-python3 scripts/object_classification.py
-```
-
-
-NOTE: If you are using a 30fps video instead of 60fps video, change the 
-
-
-
-## <ins> Results </ins>
-
-Train set results from clustering (i.e. accuracy of matching labels to pick frame sequences in the train set), which is used to
-label the weakly supervised action sets and obtain object representations
-![clustering train set results](images/clustering_train_set.png)
-
-Test set results on three object test set (restricting output predictions to three objects):
-![three object test set results](images/3_objects_type_constrained_picklist.png)
-
-Test set results on ten object test set (constrained to set of objects that appeared in the picklist):
-![ten object test set constrained](images/10_objects_constrained_avg_boundaries.png)
-
-Test set results on ten object test set (unconstrained):
-![ten object test set](images/10_objects_no_constraints_avg_boundaries.png)
-
-
-[//]: # (## <ins> Contribute! </ins>)
-
-[//]: # ()
-[//]: # (If you find our work helpful, consider contributing )
-
+The "Symbiote" will offer insights to the Glasses application to inform the user whether they have successfully selected the correct item or not.
